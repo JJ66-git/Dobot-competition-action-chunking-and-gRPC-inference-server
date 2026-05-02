@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pip show *)",
+      "Bash(python -c \"import lerobot; print\\(lerobot.__file__\\)\")",
+      "Bash(find /c /usr /opt -path \"*/lerobot/async_inference\" -type d)",
+      "Bash(python -c \"import lerobot.async_inference; print\\(lerobot.async_inference.__file__\\)\")",
+      "Bash(python -c ' *)",
+      "Bash(python -m pytest server/test_action_chunker.py -v)",
+      "Bash(python -m unittest test_action_chunker -v)"
+    ]
+  }
+}

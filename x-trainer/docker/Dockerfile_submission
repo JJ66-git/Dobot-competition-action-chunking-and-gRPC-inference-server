@@ -1,0 +1,51 @@
+FROM nvcr.io/nvidia/isaac-lab:2.1.0
+ARG DEBIAN_FRONTEND=noninteractive
+
+# ── System packages ────────────────────────────────────────────────────
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    vim git htop tmux curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# ── Python dependencies ────────────────────────────────────────────────
+RUN pip install --no-cache-dir \
+    grpcio \
+    grpcio-tools \
+    torch \
+    numpy \
+    pillow \
+    lerobot
+
+WORKDIR /workspace
+
+# ── Copy project files ─────────────────────────────────────────────────
+#    Make sure the checkpoints submodule is initialised before building:
+#      git submodule update --init --recursive
+COPY source/                              /workspace/source/
+COPY scripts/server/                      /workspace/scripts/server/
+
+# Copy pretrained model weights (user must place them at this path)
+COPY checkpoints/pretrained_model/        /workspace/checkpoints/pretrained_model/
+
+# ── Generate gRPC Python code (idempotent — overwrites existing pb2) ───
+RUN python -m grpc_tools.protoc \
+    -I /workspace/source \
+    --python_out=/workspace/source \
+    --grpc_python_out=/workspace/source \
+    /workspace/source/leisaac/leisaac/policy/lerobot/transport/services.proto
+
+# ── Network ────────────────────────────────────────────────────────────
+EXPOSE 5555
+
+# ── Health check: gRPC channel-ready probe ─────────────────────────────
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD python -c "\
+import grpc, sys; \
+ch = grpc.insecure_channel('localhost:5555'); \
+try: grpc.channel_ready_future(ch).result(timeout=3) \
+except Exception: sys.exit(1)" \
+    || exit 1
+
+# ── Entrypoint ─────────────────────────────────────────────────────────
+CMD ["python", "/workspace/scripts/server/inference_server.py", \
+     "--checkpoint_path", "/workspace/checkpoints/pretrained_model", \
+     "--device", "cuda"]
